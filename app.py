@@ -8,7 +8,10 @@ from pathlib import Path
 import folium
 import pandas as pd
 import streamlit as st
+from branca.element import MacroElement
+from folium.elements import JSCSSMixin
 from folium.plugins import Fullscreen, HeatMap, MarkerCluster, MeasureControl, MiniMap
+from jinja2 import Template
 from streamlit_folium import st_folium
 
 st.set_page_config(page_title="Meesho Hub Heatmap", page_icon="🗺️", layout="wide")
@@ -31,7 +34,33 @@ BASEMAPS = {
                   mask="#efefef", outline="#55555c", states="#a0a0a8"),
     "Satellite": dict(url=_ESRI.format("World_Imagery"),
                       mask=None, outline="#ffffff", states="#e0e0e0"),
+    # OpenStreetMap streets; its border lines are redrawn to India's official boundary in the browser
+    # by @india-boundary-corrector. OSM already draws state borders, so ours are not overlaid.
+    "Street": dict(url="https://tile.openstreetmap.org/{z}/{x}/{y}.png", corrected=True,
+                   mask=None, outline=None, states=None),
 }
+
+# Pinned version of the client-side India boundary corrector for OSM tiles
+_IBC_JS = "https://cdn.jsdelivr.net/npm/@india-boundary-corrector/leaflet-layer@0.2.2/dist/index.global.js"
+
+
+class IndiaCorrectedTiles(JSCSSMixin, MacroElement):
+    """OSM tile layer with India boundary corrections applied in the browser."""
+    _template = Template("""
+        {% macro script(this, kwargs) %}
+        IndiaBoundaryCorrector.extendLeaflet(L);
+        var {{ this.get_name() }} = L.tileLayer.indiaBoundaryCorrected({{ this.url|tojson }}, {
+            maxZoom: 19,
+            attribution: {{ this.attr|tojson }}
+        }).addTo({{ this._parent.get_name() }});
+        {% endmacro %}
+    """)
+    default_js = [("india_boundary_corrector", _IBC_JS)]
+
+    def __init__(self, url, attr):
+        super().__init__()
+        self._name = "IndiaCorrectedTiles"
+        self.url, self.attr = url, attr
 
 # Official India boundary as per Survey of India (incl. full J&K, Ladakh incl. Gilgit-Baltistan
 # & Aksai Chin, Arunachal Pradesh). Bundled, simplified GeoJSON in data/boundaries/.
@@ -148,7 +177,10 @@ c4.metric("Dropped (bad / outside India)", dropped)
 # ---------------------------------------------------------------- map
 m = folium.Map(location=DELHI_NCR_CENTER, zoom_start=10, tiles=None, control_scale=True, prefer_canvas=True)
 bm = BASEMAPS[basemap]
-folium.TileLayer(bm["url"], attr=f"Tiles &copy; Esri | {_BND_ATTR}", name=basemap, control=False).add_to(m)
+if bm.get("corrected"):
+    IndiaCorrectedTiles(bm["url"], "&copy; OpenStreetMap contributors | India boundary corrected").add_to(m)
+else:
+    folium.TileLayer(bm["url"], attr=f"Tiles &copy; Esri | {_BND_ATTR}", name=basemap, control=False).add_to(m)
 
 # Boundaries live in their own pane: above the tiles, below heatmap/markers, never catch clicks.
 folium.map.CustomPane("india-boundary", z_index=350, pointer_events=False).add_to(m)
@@ -158,15 +190,16 @@ if bm["mask"]:
                    interactive=False, smooth_factor=0,
                    style_function=lambda _f, c=bm["mask"]: dict(fillColor=c, fillOpacity=1,
                                                                 color=c, weight=5, opacity=1)).add_to(m)
-if show_states:
+if show_states and bm["states"]:
     folium.GeoJson(load_boundary("india_states.geojson"), pane="india-boundary", control=False,
                    interactive=False,
                    style_function=lambda _f, c=bm["states"]: dict(fill=False, color=c, weight=0.8,
                                                                   opacity=0.9, dashArray="4 3")).add_to(m)
-folium.GeoJson(load_boundary("india_outline.geojson"), pane="india-boundary", control=False,
-               interactive=False,
-               style_function=lambda _f, c=bm["outline"]: dict(fill=False, color=c, weight=1.8,
-                                                               opacity=1)).add_to(m)
+if bm["outline"]:
+    folium.GeoJson(load_boundary("india_outline.geojson"), pane="india-boundary", control=False,
+                   interactive=False,
+                   style_function=lambda _f, c=bm["outline"]: dict(fill=False, color=c, weight=1.8,
+                                                                   opacity=1)).add_to(m)
 
 if view == "All data" and len(df):
     m.fit_bounds([[df.lat.min(), df.lon.min()], [df.lat.max(), df.lon.max()]], padding=(30, 30))
