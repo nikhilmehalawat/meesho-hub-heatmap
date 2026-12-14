@@ -9,9 +9,8 @@ Interactive, Snap Map-style heatmap of hub / seller locations, built with Stream
 - Offline OpenStreetMap base maps: **Dark**, **Light**, **Street**, with English labels
 - India shown as per the official Survey of India boundary (full J&K and Ladakh incl. PoK, Gilgit-Baltistan and Aksai Chin), with state/UT borders. De facto LoC/LAC lines and Pakistani/Chinese region labels are removed from the base map data.
 - Ruler tool on the map that measures distance (km) and area
-- Calculator for the straight-line distance between any two points, plus a nearest-neighbour table you can download as CSV
 - Shows a fixed dataset: the hubs in `data/Lat long Delhi Hubs Dec 2026.xlsx` plus the **PCDA warehouse** (`WAREHOUSES` in `app.py`). Viewers can't upload other data.
-- Nearest-neighbour table with each hub's distance to PCDA (`km_to_PCDA`), downloadable as CSV
+- Tile under the map: average straight-line distance from all hubs to each warehouse
 
 ## Run locally (Windows)
 ```

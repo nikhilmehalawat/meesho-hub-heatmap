@@ -220,35 +220,13 @@ Fullscreen(position="topleft").add_to(m)
 folium.LayerControl(collapsed=False).add_to(m)
 
 localize(m)
-map_state = st_folium(m, height=650, use_container_width=True, returned_objects=["last_object_clicked_tooltip"])
+st_folium(m, height=650, use_container_width=True, returned_objects=[])
 
-# ---------------------------------------------------------------- distance tools
-st.subheader("📏 Distance between two points")
-wh_df = pd.DataFrame([{"code": f"{w['code']} (Warehouse)", "lat": w["lat"], "lon": w["lon"]} for w in WAREHOUSES])
-pts_df = pd.concat([wh_df, df[["code", "lat", "lon"]]], ignore_index=True)
-codes = pts_df["code"].tolist()
-clicked = (map_state or {}).get("last_object_clicked_tooltip")
-d1, d2, d3 = st.columns([2, 2, 1])
-a = d1.selectbox("From", codes, index=codes.index(clicked) if clicked in codes else 0)
-b = d2.selectbox("To", codes, index=1 if len(codes) > 1 else 0)
-ra, rb = pts_df[pts_df.code == a].iloc[0], pts_df[pts_df.code == b].iloc[0]
-d3.metric("Straight-line", f"{haversine_km(ra.lat, ra.lon, rb.lat, rb.lon):.2f} km")
-st.caption("Straight-line (as the crow flies) distance. Road distance is typically ~1.2–1.4× this. "
-           "Click a marker on the map to set it as **From**.")
-
-with st.expander("Nearest neighbour & distance to warehouse for each point"):
-    rows = []
-    for r in df.itertuples(index=False):
-        best = min(((haversine_km(r.lat, r.lon, o.lat, o.lon), o.code)
-                    for o in df.itertuples(index=False) if o.code != r.code), default=(None, None))
-        row = {"code": r.code, "nearest": best[1],
-               "distance_km": round(best[0], 2) if best[0] is not None else None}
-        for w in WAREHOUSES:
-            row[f"km_to_{w['code']}"] = round(haversine_km(r.lat, r.lon, w["lat"], w["lon"]), 2)
-        rows.append(row)
-    nn = pd.DataFrame(rows).sort_values("distance_km", ascending=False)
-    st.dataframe(nn, width="stretch", hide_index=True)
-    st.download_button("Download CSV", nn.to_csv(index=False), "nearest_neighbours.csv", "text/csv")
-
-with st.expander("Raw data"):
-    st.dataframe(df, width="stretch", hide_index=True)
+# ---------------------------------------------------------------- warehouse distance tiles
+# One tile per warehouse: average straight-line (haversine) distance from all hubs to it.
+wcols = st.columns(max(len(WAREHOUSES), 3))
+for col, w in zip(wcols, WAREHOUSES):
+    d = [haversine_km(r.lat, r.lon, w["lat"], w["lon"]) for r in df.itertuples(index=False)]
+    col.metric(f"Avg distance to {w['code']} warehouse", f"{sum(d) / len(d):,.1f} km",
+               help=f"Average straight-line distance from the {len(d)} hubs to {w['name']}. "
+                    "Road distance is usually longer.")
