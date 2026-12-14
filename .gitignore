@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# Raw data (internal hub / seller locations) - kept out of git by default
+data/*.xlsx
+data/*.xls
+data/*.csv
+*.xlsx
