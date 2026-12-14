@@ -107,6 +107,7 @@ cluster_markers = st.sidebar.toggle("Cluster markers when zoomed out", value=Tru
 basemap = st.sidebar.selectbox("Base map", list(BASEMAPS), index=list(BASEMAPS).index("Light"))
 show_states = st.sidebar.toggle("State / UT borders", value=True)
 show_wh = st.sidebar.toggle("Warehouses", value=True)
+show_pros = st.sidebar.toggle("Prospective warehouses", value=True)
 
 st.sidebar.subheader("Heatmap look")
 radius = st.sidebar.slider("Glow radius (px)", 5, 60, 25,
@@ -186,27 +187,36 @@ if show_markers:
         ).add_to(group)
     group.add_to(m)
 
-if show_wh:
-    wh_group = folium.FeatureGroup(name="🏭 Warehouse")
-    # warehouse pin: drawn in HTML/CSS (no icon font / CDN), above markers and heat
-    folium.map.CustomPane("warehouses", z_index=650).add_to(m)
-    for w in WAREHOUSES:
+# existing = cyan, prospective = orange; drawn in HTML/CSS (no icon font / CDN), above markers and heat
+WH_STYLE = {
+    "existing": dict(fill="#00c2ff", glow="0,194,255", label="Warehouse", layer="🏭 Warehouse"),
+    "prospective": dict(fill="#ff8a00", glow="255,138,0", label="Prospective", layer="🏗️ Prospective"),
+}
+folium.map.CustomPane("warehouses", z_index=650).add_to(m)
+for status, show in (("existing", show_wh), ("prospective", show_pros)):
+    sites = [w for w in WAREHOUSES if w.get("status", "existing") == status]
+    if not (show and sites):
+        continue
+    stl = WH_STYLE[status]
+    grp = folium.FeatureGroup(name=stl["layer"])
+    for w in sites:
         pin = (
             '<div style="display:flex;align-items:center;gap:6px;transform:translate(-14px,-14px);">'
-            '<div style="width:28px;height:28px;border-radius:6px;background:#00c2ff;border:2px solid #fff;'
-            'box-shadow:0 0 10px 3px rgba(0,194,255,.7);display:flex;align-items:center;justify-content:center;">'
+            f'<div style="width:28px;height:28px;border-radius:6px;background:{stl["fill"]};border:2px solid #fff;'
+            f'box-shadow:0 0 10px 3px rgba({stl["glow"]},.7);display:flex;align-items:center;justify-content:center;">'
             '<svg width="18" height="18" viewBox="0 0 24 24" fill="#08263a"><path d="M12 2 1 8v14h6v-8h10v8h6V8z'
             'M9 16h6v2H9zm0 3h6v2H9z"/></svg></div>'
-            f'<div style="background:rgba(8,38,58,.9);color:#fff;font:600 12px/1.2 sans-serif;padding:3px 7px;'
-            f'border-radius:4px;white-space:nowrap;">{w["code"]} · Warehouse</div></div>'
+            '<div style="background:rgba(8,38,58,.9);color:#fff;font:600 12px/1.2 sans-serif;padding:3px 7px;'
+            f'border-radius:4px;white-space:nowrap;">{w["code"]} · {stl["label"]}</div></div>'
         )
-        html = (f"<b style='font-size:14px'>🏭 {w['name']}</b><br>Existing warehouse<br>"
+        kind = "Existing warehouse" if status == "existing" else "Prospective warehouse"
+        html = (f"<b style='font-size:14px'>🏭 {w['name']}</b><br>{kind}<br>"
                 f"{w['lat']:.6f}, {w['lon']:.6f}<br>"
                 f"<a href='https://www.google.com/maps?q={w['lat']},{w['lon']}' target='_blank'>Open in Google Maps ↗</a>")
         folium.Marker([w["lat"], w["lon"]], icon=folium.DivIcon(html=pin, icon_size=(0, 0)),
-                      tooltip=f"{w['code']} (Warehouse)", popup=folium.Popup(html, max_width=260),
-                      pane="warehouses", z_index_offset=1000).add_to(wh_group)
-    wh_group.add_to(m)
+                      tooltip=f"{w['code']} ({stl['label']})", popup=folium.Popup(html, max_width=260),
+                      pane="warehouses", z_index_offset=1000).add_to(grp)
+    grp.add_to(m)
 
 m.add_child(MeasureControl(position="topright", primary_length_unit="kilometers",
                            secondary_length_unit="meters", primary_area_unit="sqkilometers"))
@@ -226,16 +236,27 @@ def load_road(path, mtime):
 
 road = load_road(ROAD_FILE, ROAD_FILE.stat().st_mtime) if ROAD_FILE.exists() else pd.DataFrame(
     columns=["HubCode", "warehouse", "road_km", "drive_min"])
-wcols = st.columns(max(len(WAREHOUSES), 3))
-for col, w in zip(wcols, WAREHOUSES):
-    r = road[road.warehouse == w["code"]]
-    missing = sorted(set(df["code"]) - set(r["HubCode"].astype(str)))
-    if r.empty or missing:
-        col.warning(f"Road distances to {w['code']} not computed for {len(missing) or len(df)} hub(s). "
-                    "Run `python scripts/road_distances.py`.")
-        continue
-    r = r[r["HubCode"].astype(str).isin(df["code"])]
-    col.metric(f"Avg road distance to {w['code']} warehouse", f"{r.road_km.mean():,.1f} km",
-               help=f"Average driving distance from the {len(r)} hubs to {w['name']} "
-                    f"(OpenStreetMap roads via OSRM, no live traffic). "
-                    f"Average drive time {r.drive_min.mean():,.0f} min.")
+
+
+def road_tiles(sites):
+    cols = st.columns(3)
+    for i, w in enumerate(sites):
+        col = cols[i % 3]
+        r = road[road.warehouse == w["code"]]
+        missing = sorted(set(df["code"]) - set(r["HubCode"].astype(str)))
+        if r.empty or missing:
+            col.warning(f"Road distances to {w['code']} not computed for {len(missing) or len(df)} hub(s). "
+                        "Run `python scripts/road_distances.py`.")
+            continue
+        r = r[r["HubCode"].astype(str).isin(df["code"])]
+        col.metric(f"Avg road distance to {w['code']} warehouse", f"{r.road_km.mean():,.1f} km",
+                   help=f"Average driving distance from the {len(r)} hubs to {w['name']} "
+                        f"(OpenStreetMap roads via OSRM, no live traffic). "
+                        f"Average drive time {r.drive_min.mean():,.0f} min.")
+
+
+road_tiles([w for w in WAREHOUSES if w.get("status", "existing") == "existing"])
+prospective = [w for w in WAREHOUSES if w.get("status") == "prospective"]
+if prospective:
+    st.subheader("Prospective warehouses")
+    road_tiles(prospective)
