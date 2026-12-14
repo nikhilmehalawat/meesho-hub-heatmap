@@ -15,19 +15,33 @@ st.set_page_config(page_title="Meesho Hub Heatmap", page_icon="🗺️", layout=
 
 DATA_DIR = Path(__file__).parent / "data"
 DELHI_NCR_CENTER = (28.6139, 77.2090)
-INDIA_BOUNDS = [[6.5, 68.0], [37.5, 97.5]]
+INDIA_BOUNDS = [[6.75, 68.1], [37.1, 97.4]]  # Survey of India outline extent
 
 # Snap Map-like glow: cool blue at low density -> hot red/yellow at peaks
 SNAP_GRADIENT = {0.2: "#2b5cff", 0.4: "#7a2bff", 0.6: "#ff2bd6", 0.8: "#ff6a00", 1.0: "#fff200"}
 
 _ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/{}/MapServer/tile/{{z}}/{{y}}/{{x}}"
-# name -> (tile url or folium builtin, attribution)  — all key-free
+_BND_ATTR = "Boundaries: Survey of India · DataMeet"
+# name -> tile url, mask colour (= tile land colour, hides de-facto LoC/LAC lines; None = no lines in tiles),
+#         outline colour, state-border colour.  All key-free, no labels.
 BASEMAPS = {
-    "Dark (Snap Map style)": (_ESRI.format("Canvas/World_Dark_Gray_Base"), "Tiles &copy; Esri"),
-    "Light": (_ESRI.format("Canvas/World_Light_Gray_Base"), "Tiles &copy; Esri"),
-    "Street (OpenStreetMap)": ("OpenStreetMap", None),
-    "Satellite": (_ESRI.format("World_Imagery"), "Tiles &copy; Esri"),
+    "Dark": dict(url=_ESRI.format("Canvas/World_Dark_Gray_Base"),
+                                  mask="#444446", outline="#b4b4bc", states="#77777f"),
+    "Light": dict(url=_ESRI.format("Canvas/World_Light_Gray_Base"),
+                  mask="#efefef", outline="#55555c", states="#a0a0a8"),
+    "Satellite": dict(url=_ESRI.format("World_Imagery"),
+                      mask=None, outline="#ffffff", states="#e0e0e0"),
 }
+
+# Official India boundary as per Survey of India (incl. full J&K, Ladakh incl. Gilgit-Baltistan
+# & Aksai Chin, Arunachal Pradesh). Bundled, simplified GeoJSON in data/boundaries/.
+BND_DIR = Path(__file__).parent / "data" / "boundaries"
+
+
+@st.cache_data
+def load_boundary(name: str) -> dict:
+    import json
+    return json.loads((BND_DIR / name).read_text())
 
 
 # ---------------------------------------------------------------- data
@@ -105,6 +119,7 @@ show_heat = st.sidebar.toggle("Heatmap", value=True)
 show_markers = st.sidebar.toggle("Clickable markers", value=True)
 cluster_markers = st.sidebar.toggle("Cluster markers when zoomed out", value=True, disabled=not show_markers)
 basemap = st.sidebar.selectbox("Base map", list(BASEMAPS))
+show_states = st.sidebar.toggle("State / UT borders", value=True)
 
 st.sidebar.subheader("Heatmap look")
 radius = st.sidebar.slider("Glow radius (px)", 5, 60, 25,
@@ -132,8 +147,26 @@ c4.metric("Dropped (bad / outside India)", dropped)
 
 # ---------------------------------------------------------------- map
 m = folium.Map(location=DELHI_NCR_CENTER, zoom_start=10, tiles=None, control_scale=True, prefer_canvas=True)
-for label, (tiles, attr) in BASEMAPS.items():
-    folium.TileLayer(tiles, attr=attr, name=label, overlay=False, show=(label == basemap)).add_to(m)
+bm = BASEMAPS[basemap]
+folium.TileLayer(bm["url"], attr=f"Tiles &copy; Esri | {_BND_ATTR}", name=basemap, control=False).add_to(m)
+
+# Boundaries live in their own pane: above the tiles, below heatmap/markers, never catch clicks.
+folium.map.CustomPane("india-boundary", z_index=350, pointer_events=False).add_to(m)
+if bm["mask"]:
+    # paint over the de-facto (LoC / LAC) lines that the tiles draw inside India's official territory
+    folium.GeoJson(load_boundary("india_defacto_mask.geojson"), pane="india-boundary", control=False,
+                   interactive=False, smooth_factor=0,
+                   style_function=lambda _f, c=bm["mask"]: dict(fillColor=c, fillOpacity=1,
+                                                                color=c, weight=5, opacity=1)).add_to(m)
+if show_states:
+    folium.GeoJson(load_boundary("india_states.geojson"), pane="india-boundary", control=False,
+                   interactive=False,
+                   style_function=lambda _f, c=bm["states"]: dict(fill=False, color=c, weight=0.8,
+                                                                  opacity=0.9, dashArray="4 3")).add_to(m)
+folium.GeoJson(load_boundary("india_outline.geojson"), pane="india-boundary", control=False,
+               interactive=False,
+               style_function=lambda _f, c=bm["outline"]: dict(fill=False, color=c, weight=1.8,
+                                                               opacity=1)).add_to(m)
 
 if view == "All data" and len(df):
     m.fit_bounds([[df.lat.min(), df.lon.min()], [df.lat.max(), df.lon.max()]], padding=(30, 30))
