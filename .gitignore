@@ -12,3 +12,6 @@ data/*.xlsx
 data/*.xls
 data/*.csv
 *.xlsx
+
+# build artefacts (pmtiles CLI, raw downloads)
+build/

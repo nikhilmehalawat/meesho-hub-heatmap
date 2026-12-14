@@ -1,5 +1,6 @@
-streamlit>=1.40
-folium>=0.17
-streamlit-folium>=0.22
+# tested with these versions; static/ serving of .js/.pmtiles parts relies on streamlit >= 1.65
+streamlit>=1.65,<2
+folium==0.20.0
+streamlit-folium>=0.25
 pandas>=2.0
 openpyxl>=3.1

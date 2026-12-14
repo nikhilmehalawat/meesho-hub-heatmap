@@ -1,28 +1,59 @@
 # Meesho Lat/Long Heatmap
 
 Interactive, Snap Map-style heatmap of hub / seller locations, built with Streamlit + Folium (Leaflet).
+**Runs fully from this repo.** The base map, libraries and boundaries are all bundled. There are no CDN, tile-server or API calls at runtime.
 
 ## Features
 - Dark glowing heatmap that re-clusters as you zoom in and out
 - Clickable markers (code, coordinates, Google Maps link), clustered when zoomed out
-- Layer toggle for the heatmap and markers; dark, light, satellite and street (OpenStreetMap) base maps
-- India shown as per the official Survey of India boundary (full J&K and Ladakh), with state/UT borders
-- Street map uses OpenStreetMap tiles with India boundary corrections applied in the browser by [`@india-boundary-corrector/leaflet-layer`](https://www.npmjs.com/package/@india-boundary-corrector/leaflet-layer) (Unlicense). OpenStreetMap's tile servers are for light use; for heavy public traffic switch to a commercial OSM tile provider.
+- Offline OpenStreetMap base maps: **Dark**, **Light**, **Street**, with English labels
+- India shown as per the official Survey of India boundary (full J&K and Ladakh incl. PoK, Gilgit-Baltistan and Aksai Chin), with state/UT borders. De facto LoC/LAC lines and Pakistani/Chinese region labels are removed from the base map data.
 - Ruler tool on the map that measures distance (km) and area
 - Calculator for the straight-line distance between any two points, plus a nearest-neighbour table you can download as CSV
 - Upload any `.xlsx` or `.csv` with `Latitude` and `Longitude` columns. An optional `HubCode` or ID column is used as the label, and numeric columns can weight the heat.
 
 ## Run locally (Windows)
-```powershell
+```
 cd C:\Projects\Meesho_lat_long
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py
 ```
-Put data files in `data/`, or upload one from the sidebar.
+Put data files in `data/` (git-ignored), or upload one from the sidebar.
 
 ## Deploy to Streamlit Community Cloud
 1. Push this repo to GitHub.
 2. On share.streamlit.io, create a new app pointing to `app.py`.
-3. Data files are **git-ignored** by default because they hold internal locations. On the hosted app, use the sidebar uploader. If you want the data bundled, remove the data lines from `.gitignore`, and keep the repo private.
+3. `.streamlit/config.toml` turns on static file serving, so `static/` is served at `/app/static/`.
+4. Data files are **git-ignored** because they hold internal locations. On the hosted app, use the sidebar uploader. If you want the data bundled, remove the data lines from `.gitignore`, and keep the repo private.
+
+## How the offline map works
+| Path | What |
+|---|---|
+| `static/vendor/` | Leaflet, plugins, jQuery, protomaps-leaflet, pmtiles JS (pinned copies, licenses included) |
+| `static/basemap/india_basemap.pmtiles.NNN` | OpenStreetMap vector tiles (Protomaps), split into < 95 MB parts for GitHub |
+| `static/basemap/manifest.json`, `coverage.json` | Part list + which areas have which detail |
+| `data/boundaries/` | Survey of India outline + state/UT borders (via DataMeet) |
+| `offline_map.py` | Rewrites all JS/CSS to local copies; renders the vector base map |
+
+Detail levels in the base map:
+- zoom 0–6: South Asia
+- zoom 7–8: India
+- zoom 9–13: the states with data + their neighbours (Delhi, UP, Haryana, Punjab, Chandigarh, HP, Uttarakhand, Rajasthan, MP, Chhattisgarh, Jharkhand, Bihar)
+
+Beyond a region's detail level the map over-zooms (stays visible, gets less detailed).
+
+### Rebuilding / updating the base map
+Only needed to refresh OpenStreetMap data or change the covered states.
+```
+python scripts\get_basemap.py      # downloads cut-outs of the daily Protomaps build into build\raw\ (asks before downloading)
+python scripts\build_basemap.py    # merge + India boundary fix + split  -> static\basemap\
+```
+(`scripts\get_basemap.ps1` does the same as the first step, where PowerShell is allowed.)
+To change the covered area, regenerate `scripts/regions/detail_cover_z8.geojson` and `static/basemap/coverage.json`.
+
+## Data & licences
+- Map data © OpenStreetMap contributors (ODbL), tiles built by Protomaps.
+- India boundaries: Survey of India, via DataMeet (CC-BY-SA 2.5 / ODbL).
+- JS libraries: see `static/vendor/LICENSE.*`.
