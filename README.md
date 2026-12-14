@@ -10,7 +10,8 @@ Interactive, Snap Map-style heatmap of hub / seller locations, built with Stream
 - India shown as per the official Survey of India boundary (full J&K and Ladakh incl. PoK, Gilgit-Baltistan and Aksai Chin), with state/UT borders. De facto LoC/LAC lines and Pakistani/Chinese region labels are removed from the base map data.
 - Ruler tool on the map that measures distance (km) and area
 - Calculator for the straight-line distance between any two points, plus a nearest-neighbour table you can download as CSV
-- Upload any `.xlsx` or `.csv` with `Latitude` and `Longitude` columns. An optional `HubCode` or ID column is used as the label, and numeric columns can weight the heat.
+- Shows a fixed dataset: the hubs in `data/Lat long Delhi Hubs Dec 2026.xlsx` plus the **PCDA warehouse** (`WAREHOUSES` in `app.py`). Viewers can't upload other data.
+- Nearest-neighbour table with each hub's distance to PCDA (`km_to_PCDA`), downloadable as CSV
 
 ## Run locally (Windows)
 ```
@@ -20,13 +21,13 @@ python -m venv .venv
 pip install -r requirements.txt
 streamlit run app.py
 ```
-Put data files in `data/` (git-ignored), or upload one from the sidebar.
+To change the data, replace `data/Lat long Delhi Hubs Dec 2026.xlsx` (same columns: `HubCode`, `Latitude`, `Longitude`) or change `DATA_FILE` in `app.py`.
 
 ## Deploy to Streamlit Community Cloud
 1. Push this repo to GitHub.
 2. On share.streamlit.io, create a new app pointing to `app.py`.
 3. `.streamlit/config.toml` turns on static file serving, so `static/` is served at `/app/static/`.
-4. Data files are **git-ignored** because they hold internal locations. On the hosted app, use the sidebar uploader. If you want the data bundled, remove the data lines from `.gitignore`, and keep the repo private.
+4. The hub file **is committed** (the app shows exactly that data), so **keep the GitHub repo private**. After deploying, check who can view the app in its sharing settings on Streamlit Community Cloud.
 
 ## How the offline map works
 | Path | What |

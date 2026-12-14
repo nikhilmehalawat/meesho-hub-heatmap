@@ -16,6 +16,7 @@ from offline_map import OfflineBasemap, basemap_manifest, localize
 st.set_page_config(page_title="Meesho Hub Heatmap", page_icon="🗺️", layout="wide")
 
 DATA_DIR = Path(__file__).parent / "data"
+DATA_FILE = DATA_DIR / "Lat long Delhi Hubs Dec 2026.xlsx"
 DELHI_NCR_CENTER = (28.6139, 77.2090)
 
 # Existing Meesho warehouses: always shown on the map (not part of the heatmap) and available in
@@ -97,27 +98,14 @@ def haversine_km(lat1, lon1, lat2, lon2):
 # ---------------------------------------------------------------- sidebar
 st.sidebar.title("🗺️ Heatmap controls")
 
-uploaded = st.sidebar.file_uploader("Upload lat/long file (.xlsx / .csv)", type=["xlsx", "xls", "csv"])
-local_files = sorted([p for p in DATA_DIR.glob("*") if p.suffix.lower() in {".xlsx", ".xls", ".csv"}]) if DATA_DIR.exists() else []
-
-if uploaded is not None:
-    src_name, src_bytes = uploaded.name, uploaded.getvalue()
-elif local_files:
-    choice = st.sidebar.selectbox("Or pick a file from data/", local_files, format_func=lambda p: p.name)
-    src_name, src_bytes = choice.name, choice.read_bytes()
-else:
-    st.title("Meesho Hub Heatmap")
-    st.info("Upload a file with **Latitude** and **Longitude** columns (and optionally a HubCode / seller ID) "
-            "from the sidebar, or place it in the `data/` folder.")
-    st.stop()
-
+# Fixed dataset: only the hubs in this file (plus WAREHOUSES) are shown. No upload option.
 try:
-    df, dropped = read_file(src_name, src_bytes)
+    df, _ = read_file(DATA_FILE.name, DATA_FILE.read_bytes())
+    src_name = DATA_FILE.name
 except Exception as e:
-    st.error(f"Could not read {src_name}: {e}")
+    st.error(f"Could not read {DATA_FILE.name}: {e}")
     st.stop()
 
-st.sidebar.markdown("---")
 st.sidebar.subheader("Layers")
 show_heat = st.sidebar.toggle("Heatmap", value=True)
 show_markers = st.sidebar.toggle("Clickable markers", value=True)
@@ -142,13 +130,12 @@ st.title("Meesho Hub Heatmap")
 st.caption(f"Source: **{src_name}** · zoom/scroll the map — the heat re-clusters at every zoom level. "
            "Use the ruler icon (top-right) to measure distances.")
 
-c1, c2, c3, c4 = st.columns(4)
+c1, c2, c3 = st.columns(3)
 c1.metric("Points", f"{len(df):,}")
 lat_span = haversine_km(df.lat.min(), df.lon.mean(), df.lat.max(), df.lon.mean())
 lon_span = haversine_km(df.lat.mean(), df.lon.min(), df.lat.mean(), df.lon.max())
 c2.metric("North–South spread", f"{lat_span:,.1f} km")
 c3.metric("East–West spread", f"{lon_span:,.1f} km")
-c4.metric("Dropped (bad / outside India)", dropped)
 
 # ---------------------------------------------------------------- map
 m = folium.Map(location=DELHI_NCR_CENTER, zoom_start=10, tiles=None, control_scale=True,
