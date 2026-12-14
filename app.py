@@ -11,19 +11,13 @@ import streamlit as st
 from folium.plugins import Fullscreen, HeatMap, MarkerCluster, MeasureControl
 from streamlit_folium import st_folium
 
+from config import DATA_FILE, ROAD_FILE, WAREHOUSES
 from offline_map import OfflineBasemap, basemap_manifest, localize
 
 st.set_page_config(page_title="Meesho Hub Heatmap", page_icon="🗺️", layout="wide")
 
-DATA_DIR = Path(__file__).parent / "data"
-DATA_FILE = DATA_DIR / "Lat long Delhi Hubs Dec 2026.xlsx"
 DELHI_NCR_CENTER = (28.6139, 77.2090)
 
-# Existing Meesho warehouses: always shown on the map (not part of the heatmap) and available in
-# the distance tool. Add more as dict(code=..., name=..., lat=..., lon=...).
-WAREHOUSES = [
-    dict(code="PCDA", name="PCDA Warehouse", lat=28.67514566649962, lon=77.60626573438977),
-]
 INDIA_BOUNDS = [[6.75, 68.1], [37.1, 97.4]]  # Survey of India outline extent
 
 # Snap Map-like glow: cool blue at low density -> hot red/yellow at peaks
@@ -223,10 +217,25 @@ localize(m)
 st_folium(m, height=650, use_container_width=True, returned_objects=[])
 
 # ---------------------------------------------------------------- warehouse distance tiles
-# One tile per warehouse: average straight-line (haversine) distance from all hubs to it.
+# One tile per warehouse: average ROAD distance from all hubs, read from data/road_distances.csv
+# (precomputed with OSRM / OpenStreetMap by scripts/road_distances.py - no internet needed here).
+@st.cache_data
+def load_road(path, mtime):
+    return pd.read_csv(path)
+
+
+road = load_road(ROAD_FILE, ROAD_FILE.stat().st_mtime) if ROAD_FILE.exists() else pd.DataFrame(
+    columns=["HubCode", "warehouse", "road_km", "drive_min"])
 wcols = st.columns(max(len(WAREHOUSES), 3))
 for col, w in zip(wcols, WAREHOUSES):
-    d = [haversine_km(r.lat, r.lon, w["lat"], w["lon"]) for r in df.itertuples(index=False)]
-    col.metric(f"Avg distance to {w['code']} warehouse", f"{sum(d) / len(d):,.1f} km",
-               help=f"Average straight-line distance from the {len(d)} hubs to {w['name']}. "
-                    "Road distance is usually longer.")
+    r = road[road.warehouse == w["code"]]
+    missing = sorted(set(df["code"]) - set(r["HubCode"].astype(str)))
+    if r.empty or missing:
+        col.warning(f"Road distances to {w['code']} not computed for {len(missing) or len(df)} hub(s). "
+                    "Run `python scripts/road_distances.py`.")
+        continue
+    r = r[r["HubCode"].astype(str).isin(df["code"])]
+    col.metric(f"Avg road distance to {w['code']} warehouse", f"{r.road_km.mean():,.1f} km",
+               help=f"Average driving distance from the {len(r)} hubs to {w['name']} "
+                    f"(OpenStreetMap roads via OSRM, no live traffic). "
+                    f"Average drive time {r.drive_min.mean():,.0f} min.")

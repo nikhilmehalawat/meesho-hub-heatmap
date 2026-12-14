@@ -10,7 +10,7 @@ Interactive, Snap Map-style heatmap of hub / seller locations, built with Stream
 - India shown as per the official Survey of India boundary (full J&K and Ladakh incl. PoK, Gilgit-Baltistan and Aksai Chin), with state/UT borders. De facto LoC/LAC lines and Pakistani/Chinese region labels are removed from the base map data.
 - Ruler tool on the map that measures distance (km) and area
 - Shows a fixed dataset: the hubs in `data/Lat long Delhi Hubs Dec 2026.xlsx` plus the **PCDA warehouse** (`WAREHOUSES` in `app.py`). Viewers can't upload other data.
-- Tile under the map: average straight-line distance from all hubs to each warehouse
+- Tile under the map: average **road** distance from all hubs to each warehouse (hover for average drive time)
 
 ## Run locally (Windows)
 ```
@@ -27,6 +27,14 @@ To change the data, replace `data/Lat long Delhi Hubs Dec 2026.xlsx` (same colum
 2. On share.streamlit.io, create a new app pointing to `app.py`.
 3. `.streamlit/config.toml` turns on static file serving, so `static/` is served at `/app/static/`.
 4. The hub file **is committed** (the app shows exactly that data), so **keep the GitHub repo private**. After deploying, check who can view the app in its sharing settings on Streamlit Community Cloud.
+
+## Road distances
+Road distances are **precomputed** (OpenStreetMap roads via the public OSRM server, car, no live traffic) and stored in `data/road_distances.csv`, so the app needs no internet.
+Warehouses and the data file are set in `config.py`. After adding a warehouse or changing the hub file, run (on a machine with internet):
+```
+python scripts\road_distances.py
+```
+then commit the updated CSV. Until then, the app shows a warning in place of that warehouse's tile.
 
 ## How the offline map works
 | Path | What |

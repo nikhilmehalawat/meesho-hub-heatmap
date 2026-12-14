@@ -18,3 +18,4 @@ build/
 
 # the app shows exactly this dataset, so it is committed (keep the GitHub repo PRIVATE)
 !data/Lat long Delhi Hubs Dec 2026.xlsx
+!data/road_distances.csv
