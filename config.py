@@ -18,4 +18,5 @@ WAREHOUSES = [
     dict(code="Dadri", name="Dadri Warehouse", lat=28.57083011384951, lon=77.57345300638781, status="prospective"),
     dict(code="Kundli", name="Kundli Warehouse", lat=28.9016255869133, lon=77.0702511426211, status="prospective"),
     dict(code="Rai", name="Rai Warehouse", lat=28.935028934897755, lon=77.08761496961007, status="prospective"),
+    dict(code="Noida", name="Noida Warehouse", lat=28.60435408327671, lon=77.36499984573936, status="prospective"),
 ]
